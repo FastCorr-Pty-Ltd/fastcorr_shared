@@ -8,6 +8,10 @@ import 'package:fastcorr_shared/models/models.dart';
 class SharedClientAlertService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  /// Newest alerts for the inbox. Older rows stay in Firestore until cleared.
+  static const int userNotificationListLimit = 100;
+  static const int _batchChunkSize = 500;
+
   CollectionReference get _notificationsRef =>
       _firestore.collection('notifications');
 
@@ -58,11 +62,15 @@ class SharedClientAlertService {
     return _notificationsRef
         .where('userId', isEqualTo: userId)
         .orderBy('sentAt', descending: true)
+        .limit(userNotificationListLimit)
         .snapshots()
         .map((snapshot) {
-          return snapshot.docs
-              .map((doc) => ClientAlertModel.fromSnapshot(doc))
-              .toList();
+          final alerts = <ClientAlertModel>[];
+          for (final doc in snapshot.docs) {
+            final alert = ClientAlertModel.tryFromSnapshot(doc);
+            if (alert != null) alerts.add(alert);
+          }
+          return alerts;
         });
   }
 
@@ -94,12 +102,10 @@ class SharedClientAlertService {
 
       if (querySnapshot.docs.isEmpty) return;
 
-      final batch = _firestore.batch();
-      for (var doc in querySnapshot.docs) {
-        batch.update(doc.reference, {'read': true});
-      }
-
-      await batch.commit();
+      final refs = querySnapshot.docs.map((doc) => doc.reference).toList();
+      await _commitInChunks(refs, (batch, ref) {
+        batch.update(ref, {'read': true});
+      });
       log(
         'SharedClientAlertService: ✅ Marked ${querySnapshot.docs.length} notifications as read',
       );
@@ -126,17 +132,31 @@ class SharedClientAlertService {
 
       if (querySnapshot.docs.isEmpty) return;
 
-      final batch = _firestore.batch();
-      for (var doc in querySnapshot.docs) {
-        batch.delete(doc.reference);
-      }
-
-      await batch.commit();
+      final refs = querySnapshot.docs.map((doc) => doc.reference).toList();
+      await _commitInChunks(refs, (batch, ref) {
+        batch.delete(ref);
+      });
       log(
         'SharedClientAlertService: ✅ Cleared ${querySnapshot.docs.length} notifications',
       );
     } catch (e) {
       log('SharedClientAlertService: ❌ Failed to clear notifications: $e');
+    }
+  }
+
+  Future<void> _commitInChunks(
+    List<DocumentReference> refs,
+    void Function(WriteBatch batch, DocumentReference ref) write,
+  ) async {
+    for (var i = 0; i < refs.length; i += _batchChunkSize) {
+      final end = i + _batchChunkSize > refs.length
+          ? refs.length
+          : i + _batchChunkSize;
+      final batch = _firestore.batch();
+      for (final ref in refs.sublist(i, end)) {
+        write(batch, ref);
+      }
+      await batch.commit();
     }
   }
 }

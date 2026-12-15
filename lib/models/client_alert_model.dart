@@ -1,3 +1,5 @@
+import 'dart:developer';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fastcorr_shared/utils/utils.dart';
 
@@ -10,6 +12,8 @@ enum ClientAlertType {
   requestCompleted,
   requestFailed,
   requestExpired,
+  requestCanceled,
+  requestRejected,
 
   // Delivery Order
   deliveryAccepted,
@@ -19,6 +23,8 @@ enum ClientAlertType {
   deliveryArrivedAtDestination,
   deliveryCompleted,
   deliveryFailed,
+  deliveryCanceled,
+  deliveryRejected,
 
   // Case Management
   caseCreated,
@@ -51,9 +57,55 @@ enum ClientAlertType {
   inviteAccepted,
   policyUpdate,
   maintenanceScheduled,
+
+  // Issuing workflow prompts
+  issuingFollowUpDay3,
+  issuingFollowUpDay7,
 }
 
 extension AlertTypeX on ClientAlertType {
+  /// Firestore `type` value. Canonical form is snake_case.
+  ///
+  /// Digit suffixes stay attached when the Cloud Function already writes them
+  /// that way (`trial_reminder_24h`, `issuing_follow_up_day3`).
+  String get wireName {
+    const overrides = <ClientAlertType, String>{
+      ClientAlertType.trialReminder24h: 'trial_reminder_24h',
+      ClientAlertType.trialReminder1h: 'trial_reminder_1h',
+      ClientAlertType.issuingFollowUpDay3: 'issuing_follow_up_day3',
+      ClientAlertType.issuingFollowUpDay7: 'issuing_follow_up_day7',
+    };
+    return overrides[this] ?? _camelToSnake(name);
+  }
+
+  /// Accepts snake_case and legacy camelCase enum names. Unknown values are
+  /// skipped so one bad document cannot blank the inbox.
+  static ClientAlertType? tryParse(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    return _byWire[raw] ?? _byWire[_camelToSnake(raw)];
+  }
+
+  static final Map<String, ClientAlertType> _byWire = {
+    for (final type in ClientAlertType.values) ...{
+      type.wireName: type,
+      type.name: type,
+    },
+  };
+
+  static String _camelToSnake(String raw) {
+    final out = StringBuffer();
+    for (var i = 0; i < raw.length; i++) {
+      final char = raw[i];
+      final isUpper = char.toUpperCase() == char && char.toLowerCase() != char;
+      final prev = i > 0 ? raw[i - 1] : '';
+      final prevIsLower =
+          prev.isNotEmpty && prev.toLowerCase() == prev && prev.toUpperCase() != prev;
+      if (isUpper && i > 0 && prevIsLower) out.write('_');
+      out.write(char.toLowerCase());
+    }
+    return out.toString();
+  }
+
   /// Categorizes as 'Litigation' if the enum starts with 'request'
   bool get isLitigation => name.startsWith('request');
 
@@ -66,41 +118,27 @@ extension AlertTypeX on ClientAlertType {
   /// Categorizes as 'Payment' if the enum starts with 'payment' or 'credit'
   bool get isPayment => name.startsWith('payment') || name.startsWith('credit');
 
-  /// Logic to determine if this notification type requires an email
+  /// Email is reserved for outcomes the lawyer should see even if the app is closed.
   bool get shouldSendEmail {
     switch (this) {
-      // Case Management (Specific ones)
-      case ClientAlertType.caseCreated:
-      case ClientAlertType.caseDocumentUploaded:
-        return true;
-
-      // Trial — scheduled reminders use in-app / Cloud Function only for now.
-      case ClientAlertType.trialReminder24h:
-      case ClientAlertType.trialReminder1h:
-        return false;
-
-      // Other trial alerts (create/update/cancel) may still use email when wired.
-      case ClientAlertType.trialCreated:
-      case ClientAlertType.trialUpdated:
-      case ClientAlertType.trialCancelled:
-        return true;
-
-      // Payment (All)
+      case ClientAlertType.requestCompleted:
+      case ClientAlertType.requestFailed:
+      case ClientAlertType.requestExpired:
+      case ClientAlertType.requestCanceled:
+      case ClientAlertType.requestRejected:
+      case ClientAlertType.deliveryCompleted:
+      case ClientAlertType.deliveryFailed:
+      case ClientAlertType.deliveryCanceled:
+      case ClientAlertType.deliveryRejected:
       case ClientAlertType.paymentSuccessful:
       case ClientAlertType.paymentFailed:
       case ClientAlertType.paymentRefund:
-      case ClientAlertType.creditAdded:
       case ClientAlertType.creditLow:
+      case ClientAlertType.trialReminder24h:
+      case ClientAlertType.trialReminder1h:
+      case ClientAlertType.issuingFollowUpDay3:
+      case ClientAlertType.issuingFollowUpDay7:
         return true;
-
-      // System (All)
-      case ClientAlertType.accountVerification:
-      case ClientAlertType.inviteAccepted:
-      case ClientAlertType.policyUpdate:
-      case ClientAlertType.maintenanceScheduled:
-        return true;
-
-      // Everything else (Litigation, Delivery, Chat) defaults to false
       default:
         return false;
     }
@@ -109,7 +147,11 @@ extension AlertTypeX on ClientAlertType {
   bool get isCritical =>
       this == ClientAlertType.requestExpired ||
       this == ClientAlertType.requestFailed ||
+      this == ClientAlertType.requestCanceled ||
+      this == ClientAlertType.requestRejected ||
       this == ClientAlertType.deliveryFailed ||
+      this == ClientAlertType.deliveryCanceled ||
+      this == ClientAlertType.deliveryRejected ||
       this == ClientAlertType.paymentFailed ||
       this == ClientAlertType.trialReminder1h ||
       this == ClientAlertType.creditLow;
@@ -150,7 +192,7 @@ class ClientAlertModel {
     'id': id,
     'taskId': taskId,
     'userId': userId,
-    'type': type.name, // Stores as "taskAssigned"
+    'type': type.wireName,
     'title': title,
     'body': body,
     'officeId': officeId,
@@ -163,11 +205,17 @@ class ClientAlertModel {
   };
 
   static ClientAlertModel fromJson(Map<String, Object?> json) {
+    final type = AlertTypeX.tryParse(json['type'] as String?);
+    if (type == null) {
+      throw FormatException(
+        'Unknown client alert type: ${json['type']}',
+      );
+    }
     return ClientAlertModel(
       id: json['id'] as String,
       taskId: json['taskId'] as String? ?? '',
       userId: json['userId'] as String,
-      type: ClientAlertType.values.byName(json['type'] as String),
+      type: type,
       title: json['title'] as String,
       body: json['body'] as String,
       officeId: json['officeId'] as String? ?? '',
@@ -180,25 +228,48 @@ class ClientAlertModel {
     );
   }
 
+  /// Returns null when [type] is missing or not a known alert. Callers that
+  /// read a list should skip nulls.
+  static ClientAlertModel? tryFromSnapshot(DocumentSnapshot snap) {
+    try {
+      final raw = snap.data();
+      if (raw is! Map<String, dynamic>) return null;
+      final type = AlertTypeX.tryParse(raw['type'] as String?);
+      if (type == null) return null;
+      return ClientAlertModel(
+        id: snap.id,
+        taskId: raw['taskId'] as String? ?? '',
+        userId: raw['userId'] as String,
+        type: type,
+        title: raw['title'] as String? ?? '',
+        body: raw['body'] as String? ?? '',
+        officeId: raw['officeId'] as String? ?? '',
+        sentAt:
+            processedTimestamp(raw['sentAt']) ??
+            Timestamp.fromDate(DateTime.now()),
+        acknowledged: raw['acknowledged'] as bool? ?? false,
+        read: raw['read'] as bool? ?? false,
+        recipientEmail: raw['recipientEmail'] as String? ?? '',
+        sendEmail: raw['sendEmail'] as bool? ?? false,
+        data: raw['data'] is Map<String, dynamic>
+            ? raw['data'] as Map<String, dynamic>
+            : null,
+      );
+    } catch (e, stackTrace) {
+      log(
+        'ClientAlertModel: skipped ${snap.id}: $e',
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
   factory ClientAlertModel.fromSnapshot(DocumentSnapshot snap) {
-    return ClientAlertModel(
-      id: snap.id,
-      taskId: snap['taskId'] as String? ?? '',
-      userId: snap['userId'] as String,
-      type: ClientAlertType.values.byName(snap['type'] as String),
-      title: snap['title'] as String,
-      body: snap['body'] as String,
-      officeId: snap['officeId'] as String? ?? '',
-      // Handle null timestamp from FieldValue.serverTimestamp() during document creation
-      sentAt:
-          processedTimestamp(snap['sentAt']) ??
-          Timestamp.fromDate(DateTime.now()),
-      acknowledged: snap['acknowledged'] as bool? ?? false,
-      read: snap['read'] as bool? ?? false,
-      recipientEmail: snap['recipientEmail'] as String? ?? '',
-      sendEmail: snap['sendEmail'] as bool? ?? false,
-      data: snap['data'] as Map<String, dynamic>?,
-    );
+    final parsed = tryFromSnapshot(snap);
+    if (parsed == null) {
+      throw FormatException('Unreadable notification ${snap.id}');
+    }
+    return parsed;
   }
 
   ClientAlertModel copyWith({
@@ -272,7 +343,11 @@ class ClientAlertModel {
       case ClientAlertType.deliveryCompleted:
         return '🎉';
       case ClientAlertType.requestFailed:
+      case ClientAlertType.requestCanceled:
+      case ClientAlertType.requestRejected:
       case ClientAlertType.deliveryFailed:
+      case ClientAlertType.deliveryCanceled:
+      case ClientAlertType.deliveryRejected:
       case ClientAlertType.paymentFailed:
         return '❌';
       case ClientAlertType.requestExpired:
@@ -316,6 +391,9 @@ class ClientAlertModel {
         return '📋';
       case ClientAlertType.maintenanceScheduled:
         return '🔧';
+      case ClientAlertType.issuingFollowUpDay3:
+      case ClientAlertType.issuingFollowUpDay7:
+        return '🏛️';
     }
   }
 
@@ -356,7 +434,11 @@ class ClientAlertModel {
       // Red
       case ClientAlertType.requestFailed:
       case ClientAlertType.requestExpired:
+      case ClientAlertType.requestCanceled:
+      case ClientAlertType.requestRejected:
       case ClientAlertType.deliveryFailed:
+      case ClientAlertType.deliveryCanceled:
+      case ClientAlertType.deliveryRejected:
       case ClientAlertType.trialReminder1h:
       case ClientAlertType.trialCancelled:
       case ClientAlertType.paymentFailed:
@@ -375,6 +457,9 @@ class ClientAlertModel {
       case ClientAlertType.policyUpdate:
       case ClientAlertType.maintenanceScheduled:
         return '#3742FA';
+      case ClientAlertType.issuingFollowUpDay3:
+      case ClientAlertType.issuingFollowUpDay7:
+        return '#FFA502';
     }
   }
 }

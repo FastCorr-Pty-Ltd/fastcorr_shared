@@ -243,6 +243,11 @@ class TrialService {
       return 'Trial date cannot be more than 3 years in the future';
     }
 
+    if (trialDate.weekday == DateTime.saturday ||
+        trialDate.weekday == DateTime.sunday) {
+      return 'Court dates must be Monday to Friday';
+    }
+
     return null; // Valid
   }
 
