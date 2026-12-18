@@ -1007,8 +1007,8 @@ sequenceDiagram
 ### 12.8 Cross-cutting
 - `fastcorr_shared/lib/communication_channel_labels.dart`
 - `fastcorr_shared/lib/comms_observability.dart`
-- `fastcorr_user/firestore.rules` (deploy source of truth)
-- `fastcorr_admin/firestore.rules` (must stay aligned)
+- `fastcorr_backend/firestore.rules` (single source of truth for deploy & emulators)
+- `fastcorr_backend/firestore.indexes.json` (merged composite indexes for all 3 apps)
 
 ---
 
@@ -1034,9 +1034,9 @@ sequenceDiagram
 
 ## Section 14 — Operational Checklist
 
-- **Deploy rules:** `firebase deploy --only firestore:rules` from the
-  project that points at production. `fastcorr_user/firestore.rules` is the
-  source of truth; mirror to `fastcorr_admin/firestore.rules`.
+- **Deploy rules & indexes:** run `firebase deploy --only firestore:rules` or
+  `firebase deploy --only firestore:indexes` from `fastcorr_backend` (single
+  source of truth for `fast-corr`; no mirroring across app repos).
 - **After changing the transition table:** re-run `flutter test` in
   `fastcorr_shared` (state machine tests); review every site that calls
   `applyRequestStatusTransition`, `applyDeliveryOrderStatusTransition`,

@@ -19,6 +19,23 @@ export 'models/trial_model.dart';
 export 'models/timer_extension.dart';
 export 'models/tracked_order.dart';
 export 'models/chat_msg_model.dart';
+export 'models/activity_model.dart';
+export 'models/payment_acc_model.dart';
+export 'models/driver_model.dart';
+export 'models/chat_room_model.dart';
+export 'models/client_org_model.dart';
+export 'models/instruction_model.dart';
+export 'models/paystack_transfer_model.dart';
+export 'models/paystack_transaction_model.dart';
+export 'models/phase_model.dart';
+export 'models/surcharge_model.dart';
+export 'models/policy_model.dart';
+export 'models/office_model.dart';
+export 'models/correspondent_model.dart';
+export 'models/credit_transaction_model.dart';
+export 'models/messenger_service_model.dart';
+export 'models/litigation_serv_model.dart';
+export 'models/receipt_model.dart';
 
 // Communication surface naming + logs (case vs order vs support).
 export 'communication_channel_labels.dart';
