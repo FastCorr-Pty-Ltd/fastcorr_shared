@@ -150,11 +150,37 @@ void main() {
         transition: transition,
         to: Status.accepted,
         actor: ActorRole.driver,
+        actorUserId: 'driver_uid_1',
       );
 
       expect(patch['status'], 'accepted');
       expect(patch['acceptedAt'], patch['updatedAt']);
       expect(patch['lastUpdated'], patch['updatedAt']);
+      expect(patch['updatedBy'], 'driver_uid_1');
+    });
+
+    test('stamps updatedBy only when actorUserId is non-empty', () {
+      final transition = Transition(
+        from: Status.pending,
+        to: Status.assigned,
+        flows: const {RequestFlow.litigation},
+        actors: const {ActorRole.officeAdmin},
+      );
+
+      final withActor = buildRequestStatusPatch(
+        transition: transition,
+        to: Status.assigned,
+        actor: ActorRole.officeAdmin,
+        actorUserId: 'staff_1',
+      );
+      final withoutActor = buildRequestStatusPatch(
+        transition: transition,
+        to: Status.assigned,
+        actor: ActorRole.officeAdmin,
+      );
+
+      expect(withActor['updatedBy'], 'staff_1');
+      expect(withoutActor.containsKey('updatedBy'), isFalse);
     });
   });
 

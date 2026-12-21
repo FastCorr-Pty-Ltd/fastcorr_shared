@@ -61,6 +61,7 @@ enum ClientAlertType {
   // Issuing workflow prompts
   issuingFollowUpDay3,
   issuingFollowUpDay7,
+  issuingDocumentsReturned,
 }
 
 extension AlertTypeX on ClientAlertType {
@@ -138,6 +139,7 @@ extension AlertTypeX on ClientAlertType {
       case ClientAlertType.trialReminder1h:
       case ClientAlertType.issuingFollowUpDay3:
       case ClientAlertType.issuingFollowUpDay7:
+      case ClientAlertType.issuingDocumentsReturned:
         return true;
       default:
         return false;
@@ -394,6 +396,8 @@ class ClientAlertModel {
       case ClientAlertType.issuingFollowUpDay3:
       case ClientAlertType.issuingFollowUpDay7:
         return '🏛️';
+      case ClientAlertType.issuingDocumentsReturned:
+        return '📄';
     }
   }
 
@@ -460,6 +464,8 @@ class ClientAlertModel {
       case ClientAlertType.issuingFollowUpDay3:
       case ClientAlertType.issuingFollowUpDay7:
         return '#FFA502';
+      case ClientAlertType.issuingDocumentsReturned:
+        return '#2ED573';
     }
   }
 }

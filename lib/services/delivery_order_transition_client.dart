@@ -67,6 +67,7 @@ class DeliveryOrderTransitionClient {
         to: to,
         actor: actor,
         reason: reason,
+        actorUserId: actorUserId,
       );
       final orderUpdate = Map<String, dynamic>.from(smPatch);
       if (mergeFields != null && mergeFields.isNotEmpty) {

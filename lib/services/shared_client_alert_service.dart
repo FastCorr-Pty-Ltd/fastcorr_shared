@@ -2,9 +2,9 @@ import 'dart:developer';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fastcorr_shared/models/models.dart';
 
-/// A shared service for handling the creation and retrieval of notifications.
-/// This service is used by both the user and admin apps to read/write
-/// notifications to Firestore.
+/// A shared service for retrieving and managing read/delete state on user
+/// notifications. Notification creation is handled exclusively by Cloud
+/// Functions (Single Source of Truth); Firestore rules deny client creates.
 class SharedClientAlertService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -15,8 +15,14 @@ class SharedClientAlertService {
   CollectionReference get _notificationsRef =>
       _firestore.collection('notifications');
 
-  /// Sends a notification to the specified user and correctly sets
-  /// the email flags based on the ClientAlertType via the backend.
+  /// No-op retained only for source compatibility.
+  ///
+  /// Cross-user notifications are created exclusively by Cloud Functions on
+  /// domain writes (`fastcorr_backend`), and `firestore.rules` enforces
+  /// `allow create: if false;` on `notifications/{notificationId}`.
+  @Deprecated(
+    'Notifications are created exclusively by Cloud Functions on domain writes.',
+  )
   Future<void> sendNotification({
     required String userId,
     required ClientAlertType type,
@@ -27,34 +33,10 @@ class SharedClientAlertService {
     String? recipientEmail,
     Map<String, dynamic>? extraData,
   }) async {
-    try {
-      final docRef = _notificationsRef.doc();
-
-      final sendEmail = recipientEmail != null && type.shouldSendEmail;
-
-      final notification = ClientAlertModel(
-        id: docRef.id,
-        userId: userId,
-        taskId: taskId ?? '',
-        type: type,
-        title: title,
-        body: body,
-        officeId: officeId ?? 'default_office',
-        sentAt: Timestamp.now(),
-        recipientEmail: recipientEmail,
-        sendEmail: sendEmail,
-        data: extraData,
-        read: false,
-        acknowledged: false,
-      );
-
-      await docRef.set(notification.toJson());
-      log(
-        'SharedClientAlertService: ✅ Notification sent (Email Queued: $sendEmail)',
-      );
-    } catch (e) {
-      log('SharedClientAlertService: ❌ Failed to send notification: $e');
-    }
+    log(
+      'SharedClientAlertService: ignored deprecated client sendNotification '
+      '(type=${type.wireName}, userId=$userId); backend triggers own creation.',
+    );
   }
 
   /// Get a stream of notifications for a specific user, ordered by most recent first

@@ -69,6 +69,7 @@ class LitigationRequestTransitionClient {
         to: to,
         actor: actor,
         reason: reason,
+        actorUserId: actorUserId,
       );
       if (mergeFields != null && mergeFields.isNotEmpty) {
         patch.addAll(mergeFields);

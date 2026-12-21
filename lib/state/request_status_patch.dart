@@ -14,12 +14,17 @@ Map<String, dynamic> buildRequestStatusPatch({
   required Status to,
   required ActorRole actor,
   String? reason,
+  String? actorUserId,
 }) {
   final now = Timestamp.now();
   final map = <String, dynamic>{
     'status': to.name,
     'updatedAt': now,
   };
+
+  if (actorUserId != null && actorUserId.isNotEmpty) {
+    map['updatedBy'] = actorUserId;
+  }
 
   final tf = transition.timestampField;
   if (tf != null && tf.isNotEmpty) {
@@ -57,12 +62,14 @@ Map<String, dynamic> buildDeliveryOrderStatusPatch({
   required Status to,
   required ActorRole actor,
   String? reason,
+  String? actorUserId,
 }) {
   final p = buildRequestStatusPatch(
     transition: transition,
     to: to,
     actor: actor,
     reason: reason,
+    actorUserId: actorUserId,
   );
   p['lastUpdated'] = p['updatedAt'];
   return p;
