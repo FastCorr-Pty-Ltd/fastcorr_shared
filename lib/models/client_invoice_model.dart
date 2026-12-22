@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fastcorr_shared/utils/utils.dart';
 
 /// Lifecycle of a client invoice.
-enum InvoiceStatus { draft, issued, paid, overdue }
+enum InvoiceStatus { draft, issued, paid, overdue, voided }
 
 /// Kind of billable line on a client invoice.
 enum InvoiceLineKind {
@@ -183,8 +183,9 @@ class ClientInvoiceModel {
       createdBy: json['createdBy'] as String? ?? '',
       sourceRequestId: json['sourceRequestId'] as String?,
       account: json['account'] as String? ?? 'business',
-      status: InvoiceStatus.values.byName(
-        json['status'] as String? ?? 'draft',
+      status: InvoiceStatus.values.firstWhere(
+        (s) => s.name == (json['status'] as String? ?? 'draft'),
+        orElse: () => InvoiceStatus.draft,
       ),
       lines: safeLines(json['lines']),
       subtotalCents: (json['subtotalCents'] as num?)?.toInt(),
