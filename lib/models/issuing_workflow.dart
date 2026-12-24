@@ -70,6 +70,7 @@ IssuingServiceMatch matchIssuingService(String? serviceName) {
   const issuingOnly = <String>{
     'issue at court & upload digital copy',
     'issue, set down & return my copy',
+    'uplift court order & issue writ',
     'upliftt court order & issue writ',
   };
 

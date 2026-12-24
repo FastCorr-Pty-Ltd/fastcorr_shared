@@ -5,7 +5,7 @@ enum DocStatus { pending, returned, docOut }
 
 class UploadFileData {
   final String fileName;
-  final String? fileUrl, barcodeUrl;
+  final String? fileUrl, barcodeUrl, stampedFileUrl;
   final String caseFileId, litNumber;
   final int? pages;
   final double? size;
@@ -20,6 +20,7 @@ class UploadFileData {
     this.pages,
     this.fileUrl,
     this.barcodeUrl,
+    this.stampedFileUrl,
     this.size,
     this.docStatus,
     required this.fileId,
@@ -32,6 +33,8 @@ class UploadFileData {
       'fileName': fileName,
       'fileUrl': fileUrl,
       'barcodeUrl': barcodeUrl,
+      if (stampedFileUrl != null && stampedFileUrl!.isNotEmpty)
+        'stampedFileUrl': stampedFileUrl,
       'caseFileId': caseFileId,
       'litNumber': litNumber,
       'pages': pages,
@@ -44,10 +47,13 @@ class UploadFileData {
   }
 
   factory UploadFileData.fromJson(Map<String, dynamic> json) {
+    final rawStamped = json['stampedFileUrl']?.toString().trim();
     return UploadFileData(
       fileName: json['fileName'] ?? '',
       fileUrl: json['fileUrl'] ?? '',
       barcodeUrl: json['barcodeUrl'] ?? '',
+      stampedFileUrl:
+          (rawStamped != null && rawStamped.isNotEmpty) ? rawStamped : null,
       caseFileId: json['caseFileId'] ?? '',
       litNumber: json['litNumber'] ?? '',
       pages: json['pages'],
@@ -66,10 +72,14 @@ class UploadFileData {
   }
 
   factory UploadFileData.fromSnapshot(DocumentSnapshot snap) {
+    final data = snap.data() as Map<String, dynamic>?;
+    final rawStamped = data?['stampedFileUrl']?.toString().trim();
     return UploadFileData(
       fileName: snap['fileName']?.toString() ?? '',
       fileUrl: snap['fileUrl']?.toString() ?? '',
       barcodeUrl: snap['barcodeUrl']?.toString() ?? '',
+      stampedFileUrl:
+          (rawStamped != null && rawStamped.isNotEmpty) ? rawStamped : null,
       caseFileId: snap['caseFileId']?.toString() ?? '',
       litNumber: snap['litNumber']?.toString() ?? '',
       pages: snap['pages']?.toInt(),
@@ -90,6 +100,7 @@ class UploadFileData {
     String? fileName,
     String? fileUrl,
     String? barcodeUrl,
+    String? stampedFileUrl,
     String? caseFileId,
     String? litNumber,
     int? pages,
@@ -104,6 +115,7 @@ class UploadFileData {
       fileName: fileName ?? this.fileName,
       fileUrl: fileUrl ?? this.fileUrl,
       barcodeUrl: barcodeUrl ?? this.barcodeUrl,
+      stampedFileUrl: stampedFileUrl ?? this.stampedFileUrl,
       caseFileId: caseFileId ?? this.caseFileId,
       litNumber: litNumber ?? this.litNumber,
       pages: pages ?? this.pages,
